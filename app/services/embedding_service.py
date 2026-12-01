@@ -6,12 +6,18 @@ from fastembed import TextEmbedding
 
 MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 EMBEDDING_DIM = 384
-BATCH_SIZE = 8
+BATCH_SIZE = 1
 
 
 @lru_cache(maxsize=1)
 def get_embedding_model() -> TextEmbedding:
-    return TextEmbedding(model_name=MODEL_NAME)
+    print("Loading embedding model...")
+
+    model = TextEmbedding(model_name=MODEL_NAME)
+
+    print("Embedding model loaded successfully.")
+
+    return model
 
 
 def generate_embeddings(texts: list[str]) -> np.ndarray:
