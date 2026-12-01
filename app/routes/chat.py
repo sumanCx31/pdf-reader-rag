@@ -1,11 +1,8 @@
-
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-
 from app.services.rag_service import answer_question
 
 router = APIRouter()
-
 
 class ChatRequest(BaseModel):
     question: str = Field(
@@ -13,13 +10,11 @@ class ChatRequest(BaseModel):
         max_length=2000
     )
 
-
 @router.post("/chat/{session_id}")
 def chat_with_pdf(
     session_id: str,
     request: ChatRequest
 ):
-
     try:
 
         result = answer_question(
