@@ -1,61 +1,61 @@
-import json
-from pathlib import Path
 
-import faiss
-import numpy as np
+from pathlib import Path
+import chromadb
 
 from app.services.embedding_service import generate_embeddings
 
 UPLOAD_DIR = Path("temp_uploads")
 
 TOP_K = 4
-MIN_SIMILARITY = 0.35
+COLLECTION_NAME = "document_chunks"
 
 
 def search_similar_chunks(session_id: str, question: str):
+
     session_dir = UPLOAD_DIR / session_id
+    chroma_dir = session_dir / "chroma_db"
 
-    index_path = session_dir / "index.faiss"
-    metadata_path = session_dir / "chunks.json"
-
-    if not index_path.exists() or not metadata_path.exists():
+    if not chroma_dir.exists():
         raise FileNotFoundError(
             "Vector database not found. Index the PDF first."
         )
 
-    index = faiss.read_index(str(index_path))
-
-    with open(metadata_path, "r", encoding="utf-8") as f:
-        chunks = json.load(f)
-
-    if index.ntotal == 0 or not chunks:
-        return []
-
-    query_embedding = np.asarray(
-        generate_embeddings([question]),
-        dtype="float32"
+    client = chromadb.PersistentClient(
+        path=str(chroma_dir)
     )
 
-    scores, indices = index.search(
-        query_embedding,
-        min(TOP_K, index.ntotal)
+    collection = client.get_collection(
+        name=COLLECTION_NAME
+    )
+
+    total_chunks = collection.count()
+
+    if total_chunks == 0:
+        return []
+
+    query_embedding = generate_embeddings([question])
+
+    results = collection.query(
+        query_embeddings=query_embedding.tolist(),
+        n_results=min(TOP_K, total_chunks),
+        include=["documents", "metadatas", "distances"]
     )
 
     relevant_chunks = []
-    for score, index_position in zip(scores[0], indices[0]):
-        if index_position == -1:
-            continue
 
-        # Temporarily disabled for debugging:
-        # if score < MIN_SIMILARITY:
-        #     continue
+    for document, metadata, distance in zip(
+        results["documents"][0],
+        results["metadatas"][0],
+        results["distances"][0]
+    ):
 
-        chunk = chunks[index_position]
+        similarity = 1 - distance
+
         relevant_chunks.append({
-            "chunk_id": chunk["chunk_id"],
-            "page": chunk["page"],
-            "text": chunk["text"],
-            "similarity": float(score)
+            "chunk_id": metadata["chunk_id"],
+            "page": metadata["page"],
+            "text": document,
+            "similarity": float(similarity)
         })
 
     return relevant_chunks

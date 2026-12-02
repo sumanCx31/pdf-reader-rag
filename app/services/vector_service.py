@@ -1,9 +1,6 @@
 
-import faiss
-import json
-import numpy as np
-
 from pathlib import Path
+import chromadb
 
 from app.services.embedding_service import generate_embeddings
 from app.services.chunk_service import create_chunks
@@ -36,39 +33,35 @@ def create_vector_store(session_id: str):
 
     embeddings = generate_embeddings(texts)
 
-    # FAISS requires float32 vectors
-    embeddings = np.asarray(
-        embeddings,
-        dtype=np.float32
+    # 4. Create ChromaDB directory
+    chroma_dir = session_dir / "chroma_db"
+
+    client = chromadb.PersistentClient(
+        path=str(chroma_dir)
     )
 
-    # 4. Create FAISS index
-    dimension = embeddings.shape[1]
+    # 5. Create collection
+    collection = client.get_or_create_collection(
+        name="document_chunks",
+        metadata={"hnsw:space": "cosine"}
+    )
 
-    index = faiss.IndexFlatIP(dimension)
-
-    # 5. Store embeddings
-    index.add(embeddings)
-
-    # 6. Save FAISS index
-    index_path = session_dir / "index.faiss"
-
-    faiss.write_index(index, str(index_path))
-
-    # 7. Save chunk metadata
-    metadata_path = session_dir / "chunks.json"
-
-    with open(metadata_path, "w", encoding="utf-8") as file:
-
-        json.dump(
-            chunks,
-            file,
-            ensure_ascii=False,
-            indent=4
-        )
+    # 6. Store embeddings and metadata
+    collection.add(
+        ids=[str(chunk["chunk_id"]) for chunk in chunks],
+        embeddings=embeddings.tolist(),
+        documents=texts,
+        metadatas=[
+            {
+                "chunk_id": str(chunk["chunk_id"]),
+                "page": int(chunk["page"])
+            }
+            for chunk in chunks
+        ]
+    )
 
     return {
         "total_chunks": len(chunks),
-        "embedding_dimension": dimension,
-        "index_path": str(index_path)
+        "embedding_dimension": int(embeddings.shape[1]),
+        "database_path": str(chroma_dir)
     }
